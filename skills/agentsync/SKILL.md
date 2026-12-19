@@ -29,10 +29,12 @@ Omitted profiles retain inheritance. Keep explicit per-surface role models and v
 
 ## Preflight — Choose Mode
 
+Run bootstrap and reconcile in the current client. Use its own file, shell and question tools or ask in chat. No other client is required. Honor explicit output selections, including Codex alone or OpenCode alone. Skip questions, hooks, model probes and verification for disabled clients. If a selected client is unavailable, verify its files and report live discovery as untested.
+
 1. Confirm cwd is the target project root (or the workspace root for a multi-repo workspace).
 2. **Detect mode by checking for an existing setup.** The source-of-truth dir is usually `agents/`, but users sometimes rename it (e.g. `<project>-agents/`, kept as its own repo inside a multi-repo workspace). Treat any immediate subdir holding `agentsync.conf` or `scripts/sync_agents.sh` as the source of truth, and use its real name wherever this skill says `agents/`.
    - Found → **Mode B: Reconcile** (jump to the Reconcile section).
-   - Only `.claude/agents/` etc. exist, with no source-of-truth dir → the project was set up by hand. Tell the user, and offer to adopt it into the source-of-truth model via Reconcile (treat the existing `.claude/` as the seed). Get explicit approval before moving anything.
+   - Native roles exist in `.codex/agents/`, `.opencode/agents/`, `.claude/agents/` or `.github/agents/` without a source tree, with no source-of-truth dir → the project was set up by hand. Tell the user, and offer to adopt it into the source-of-truth model via Reconcile (use the existing native definitions as seeds and ask about conflicts). Get explicit approval before moving anything.
    - Neither exists → **Mode A: Bootstrap** (continue below).
 3. Detect repo shape:
    - cwd has `.git/` → **single-repo** layout (templates land in `./agents/`)
@@ -178,13 +180,13 @@ cd <workspace-root>
 bash agents/scripts/sync_agents.sh
 ```
 
-Confirm `.claude/agents/`, `.claude/skills/`, `.claude/rules/`, the CLAUDE.md target, and the per-surface equivalents exist. If the sync printed `skipped .claude/settings.json`, the user already had one: show them the `attribution` block from `agents/claude/settings.json` and offer to merge it in by hand.
+Verify root AGENTS.md and each enabled output. For Codex check `.codex/agents/*.toml` and `.agents/skills/`. For OpenCode check `.opencode/agents/*.md` and `.opencode/skills/`. For Claude check `.claude/agents/`, `.claude/skills/`, `.claude/rules/` and the CLAUDE.md target. For Copilot check `.github/agents/` and `.github/skills/`. If the sync printed `skipped .claude/settings.json`, the user already had one: show them the `attribution` block from `agents/claude/settings.json` and offer to merge it in by hand.
 
 ---
 
 ## Step 5 — Report
 
-Print:
+Adapt this report to the enabled clients and actual generated files. Omit disabled clients and unavailable commands.
 
 ```
 ## Agents bootstrapped for {{project_name}}
@@ -203,7 +205,7 @@ Print:
 - {{project_name}}-ground-truth (generated)
 - <area>-patterns (if generated)
 
-### Rules (shared: .claude/rules/ + AGENTS.md)
+### Rules (AGENTS.md and enabled client outputs)
 - durable-references, no-commit-attribution, plan-before-code, scope-discipline, verify-with-cli
 
 ### Models
@@ -214,7 +216,7 @@ Print:
 1. Review agents/roles/*.md and tailor role bodies to {{project_name}}.
 2. Review agents/skills/{{project_name}}-ground-truth/SKILL.md, especially the Commands section.
 3. Re-run `bash agents/scripts/sync_agents.sh` after every edit under agents/.
-4. Codex: trust the project on first `codex` run (agents and skills load only when trusted), then delegate by name: "spawn the architect agent to…".
+4. In a fresh session, verify skill and agent discovery. Check whether named delegation is available before requesting a role by name.
 ```
 
 ---

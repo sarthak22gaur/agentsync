@@ -2,7 +2,7 @@
 
 One source-of-truth `agents/` directory → fanned out to every AI coding tool, with no per-tool config drift.
 
-`agentsync` is a Claude Code plugin that **scaffolds and maintains a per-project AI agent system**. You run it inside a project; it generates a single `agents/` source-of-truth directory and sync scripts that fan your agent, skill, and rule definitions out to `.claude/` (Claude Code), `.codex/` (Codex), `.opencode/` (OpenCode), and optionally `.github/` (GitHub Copilot) — plus a shared `.agents/skills/` location.
+`agentsync` is a skill for Claude Code, Codex and OpenCode that **scaffolds and maintains a per-project AI agent system**. You run it inside a project; it generates a single `agents/` source-of-truth directory and sync scripts that fan your agent, skill, and rule definitions out to `.claude/` (Claude Code), `.codex/` (Codex), `.opencode/` (OpenCode), and optionally `.github/` (GitHub Copilot) — plus a shared `.agents/skills/` location.
 
 ## The problem
 
@@ -61,7 +61,7 @@ The sync is **merge-safe**: each output dir (`.claude/skills/`, `.agents/skills/
 
 ## Install
 
-### As a Claude Code plugin (recommended)
+### Claude Code plugin
 
 ```
 /plugin marketplace add sarthak22gaur/agentsync
@@ -74,23 +74,33 @@ Then, inside any project you want to set up:
 /agentsync:agentsync
 ```
 
-### Standalone skill
+### Standalone installation for Codex, OpenCode or Claude Code
 
-Drop the skill into your skills directory:
+From a checkout you intend to keep, choose one or more clients. No marketplace or Claude installation is required.
 
 ```bash
-cp -R skills/agentsync ~/.claude/skills/agentsync
+bash install.sh codex opencode
+# Optional standalone Claude installation if you do not use the plugin
+bash install.sh claude
 ```
 
-Then invoke it with `/agentsync` inside a project.
+The installer links the complete skill to each selected directory. Pulling changes in the checkout updates the links' contents. Avoid installing the same skill twice in a client. OpenCode also discovers shared Codex skills and Claude skills on some configurations.
+
+| Client | Skill directory | Start a new session in the target project and enter |
+|---|---|---|
+| Codex | `~/.agents/skills/agentsync` | `Use the agentsync skill to set up this project for Codex only` |
+| OpenCode | `$XDG_CONFIG_HOME/opencode/skills/agentsync` (defaults under `~/.config`) | `Use the agentsync skill to reconcile this project for OpenCode` |
+| Claude Code | `~/.claude/skills/agentsync` | `/agentsync` |
+
+Installation selects where you can invoke the skill. Select project outputs separately during setup. To unlink before moving the checkout, run `bash install.sh --remove codex opencode` with the same clients. Existing files and links from other installations are protected.
 
 ## Quickstart
 
 1. `cd` into the project (or multi-repo workspace root) you want to set up.
-2. Run `/agentsync:agentsync` (or `/agentsync` standalone).
+2. Invoke AgentSync using the instructions for your client above.
 3. Answer a few inputs — project name, one-line description, languages (inferred from manifests), base branch (defaults to `main`), and which tool surfaces you want. Sensible defaults are offered for all of them.
 4. agentsync scaffolds `agents/`, generates a `<project>-ground-truth` skill from your codebase, and runs the first sync.
-5. Review `agents/claude/agents/*.md` and the generated ground-truth skill, tweak anything, and re-run `bash agents/scripts/sync_agents.sh`.
+5. Review `agents/roles/*.md` and the generated ground-truth skill, tweak anything, and re-run `bash agents/scripts/sync_agents.sh`.
 
 From then on: **edit `agents/`, run the sync, and commit** `agents/` plus whatever generated output `OUTPUT_TRACKING` tells git to track.
 
@@ -198,10 +208,6 @@ Set `MODEL_PROFILE="subscriptions"` in `agents/agentsync.conf` and run `bash age
 The Claude aliases follow the signed-in account. Change `CLAUDE_FAST`, `CLAUDE_STANDARD`, `CLAUDE_STRONG`, `CODEX_STANDARD` and `CODEX_STRONG` centrally. The old default and `MODEL_PROFILE="inherit"` omit automatic pins and variants. Explicit role model blocks take precedence and disable automatic variants for that role on that surface. Copilot keeps its model picker.
 
 In OpenCode try “Plan using the Codex architect” or “Review using both.” The latter requests parallel independent `code-reviewer-fable` and `code-reviewer-astra` runs. Check both results before relying on the verdict. These are instructions, not a guarantee that the model will delegate. Reviewer permission prompts are not a process sandbox.
-
-## Using the skill in other clients
-
-For a local installation, link the checkout's `skills/agentsync` directory into `~/.agents/skills/agentsync` for Codex and OpenCode. Use one installation per client to avoid name collisions. The driver locates its templates relative to SKILL.md. OpenCode projects get their own `.opencode/skills/` so local workflow instructions take priority over generic global templates.
 
 ## Verification
 

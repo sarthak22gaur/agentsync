@@ -1,6 +1,7 @@
 """Run with python3 tests/smoke.py. Requires Python 3.11+ and Bash."""
 from pathlib import Path
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -9,13 +10,13 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def scaffold(root):
+def scaffold(root, templates=ROOT / "skills/agentsync/templates", surfaces="claude codex opencode github"):
     source = root / "agents"
-    shutil.copytree(ROOT / "skills/agentsync/templates", source)
+    shutil.copytree(templates, source)
     version = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())["version"]
     values = dict(PROJECT_NAME="sample", PROJECT_DESCRIPTION="Test project", LANGUAGES="Ruby",
                   REPO_SHAPE="single", BASE_BRANCH="main", AGENTSYNC_VERSION=version,
-                  SURFACES="claude codex opencode github")
+                  SURFACES=surfaces)
     for f in source.rglob("*"):
         if not f.is_file():
             continue
@@ -101,7 +102,48 @@ def test(root):
     assert snapshot(root) == before
 
 
+def standalone(home):
+    config = home / "custom config"
+    env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(config))
+
+    def install(*args, success=True):
+        result = subprocess.run(["bash", ROOT / "install.sh", *args], cwd=home, env=env,
+                                capture_output=True, text=True)
+        assert (result.returncode == 0) == success, result.stderr
+
+    paths = {"codex": home / ".agents/skills/agentsync",
+             "opencode": config / "opencode/skills/agentsync",
+             "claude": home / ".claude/skills/agentsync"}
+    for client, link in paths.items():
+        install(client)
+        install(client)
+        assert link.resolve() == ROOT / "skills/agentsync"
+        root = home / client
+        source = scaffold(root, link / "templates", client)
+        sync(source)
+        assert (root / "AGENTS.md").is_file()
+        assert list((root / f".{client}/agents").glob("architect.*"))
+        for other in paths.keys() - {client}:
+            assert not (root / f".{other}").exists()
+        before = snapshot(root)
+        sync(source)
+        assert snapshot(root) == before
+        install("--remove", client)
+        assert not link.is_symlink()
+
+    foreign = paths["opencode"]
+    foreign.mkdir()
+    install("codex", "opencode", success=False)
+    assert not paths["codex"].is_symlink()
+    foreign.rmdir()
+    foreign.symlink_to(home / "missing")
+    install("--remove", "opencode", success=False)
+    assert foreign.is_symlink()
+
+
 if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        standalone(Path(tmp))
     with tempfile.TemporaryDirectory() as tmp:
         test(Path(tmp))
     print("AgentSync smoke tests passed")
