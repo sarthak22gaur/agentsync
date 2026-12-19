@@ -12,12 +12,12 @@
 
 <!-- agentsync:roles -->
 
-Delegate by naming the agent: "spawn the `architect` agent to plan X", "have the `code-reviewer` review this diff". Codex has no agent picker and never delegates on its own, so this list is how it knows what to spawn. Codex loads agents (and skills) only once the project is **trusted**.
+Delegate by naming the agent: "spawn the `architect` agent to plan X", "have the `code-reviewer` review this diff". Codex loads agents (and skills) only once the project is **trusted**.
 
 ## Skills
 
 - `grill-plan`: stress-test a plan before work starts (interactive or adversarial)
-- `grill-converge`: harden a high-stakes plan with autonomous grill rounds plus one peer-CLI gate
+- `grill-converge`: harden a high-stakes plan with autonomous grill rounds plus one independent peer gate
 - `orchestrate`: drive an approved plan through engineer → code-reviewer, one phase at a time
 - `swarm`: run a lane-structured plan as a coordinator plus parallel lane sessions in git worktrees
 - `diagnosing-bugs`: build a red-capable feedback loop, then reproduce, hypothesise, fix with a regression test

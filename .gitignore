@@ -17,6 +17,7 @@ tmp/
 .envrc.local
 
 # Smoke-test / scratch output (never commit generated scaffolds)
+__pycache__/
 /scratch/
 /tmp-smoke/
 

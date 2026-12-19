@@ -1,6 +1,6 @@
 ---
 name: grill-converge
-description: Harden a high-stakes plan before implementation by looping autonomous adversarial grills against in-place architect amendments until a round comes back clean, then gating once with an independent review from the other CLI. Use after a plan is written and before orchestrate, for contract-level, cross-repo, or hard-to-reverse work where one grill pass isn't enough.
+description: Harden a high-stakes plan before implementation by looping autonomous adversarial grills against in-place architect amendments until a round comes back clean, then gating once with an independent peer review. Use after a plan is written and before orchestrate, for contract-level, cross-repo, or hard-to-reverse work where one grill pass isn't enough.
 argument-hint: "[path to the plan file under review]"
 ---
 
@@ -15,9 +15,9 @@ architect (plan)  →  grill-converge (harden)  →  orchestrate (build)
 ## Rules
 
 - **You drive; the architect amends.** You run the loop and consolidate findings. The `architect` agent edits the plan in place. You never edit the plan yourself, and engineers don't enter until `orchestrate`.
-- **A round is one grill plus one amendment.** Each round spawns exactly one grill subagent (the `code-reviewer`, or the `architect` for a design-heavy plan) running `grill-plan` in adversarial mode, followed by one architect amendment. Never grill inline in the driving session: the grill must be an independent perspective. Name the spawn explicitly ("spawn the `code-reviewer` agent to grill this plan"), since Codex only delegates when told to. Don't run two engines every round. Parallel adversaries produce hypotheticals faster than they find defects.
+- **A round is one grill plus one amendment.** Unless the user explicitly requests both OpenCode reviewers for a round, each round spawns exactly one grill subagent (the `code-reviewer`, or the `architect` for a design-heavy plan) running `grill-plan` in adversarial mode, followed by one architect amendment. Never grill inline in the driving session: the grill must be an independent perspective. Name the spawn explicitly ("spawn the `code-reviewer` agent to grill this plan"), since Codex only delegates when told to. Don't run two engines every round. Parallel adversaries produce hypotheticals faster than they find defects.
 - **Demand the report.** Tell the grill its findings must be its final message. If it stops mid-analysis, resume the same agent and ask for the write-up rather than treating the partial transcript as the result.
-- **The peer CLI runs once, at the end.** When the native loop comes back clean, run one independent grill with the *other* CLI as a convergence gate: Codex if you're in Claude, Claude headless if you're in Codex. Its bar-clearing findings get one final amendment, and then you're done. There's no second peer pass. If the peer finds something structural, escalate to the user.
+- **The peer review runs once, at the end.** When the native loop comes back clean, run one independent grill as a convergence gate. Use the opposite native model in OpenCode, Codex from Claude Code or Claude Code from Codex. Its bar-clearing findings get one final amendment, and then you're done. There's no second peer pass. If the peer finds something structural, escalate to the user.
 - **Decided list in every prompt.** Decisions the user already settled are never reopened. Flag only a broken *technical handling* of one.
 - **Validate before folding.** Check every finding against the code (`path:line`) before it reaches the architect, and drop the ones that don't hold up.
 - **The defect bar governs severity** (the `scope-discipline` rule). BLOCKER and MAJOR need a trigger, an observable consequence, and `path:line` evidence. Downgrade anything that falls short, whatever the engine tagged it. Tell every grill that finding nothing blocking is a valid result, because manufacturing a MAJOR to justify a round is the failure mode to avoid.
@@ -32,9 +32,9 @@ architect (plan)  →  grill-converge (harden)  →  orchestrate (build)
 3. **Consolidate** (your job; don't delegate it) into `roundN-consolidated.md`: validate each finding against the code, deduplicate, re-apply the defect bar, classify each item as required, adjacent, or hypothetical, and rank what's left.
 4. **Amend.** Hand the consolidated list to the `architect`. For each item, it folds the fix into the plan in place (required items only), moves it to the Scope Candidates appendix, or adds a one-line `Rejected: <why>`. The plan stays implementation-ready after every pass.
 5. **Converge.** Zero bar-clearing BLOCKER/MAJOR means the native loop is clean. Otherwise loop to step 2. Fold one-line fixes without spinning a full round.
-6. **Peer gate (once).** Write a prompt file (role: skeptical principal engineer; task: find what's wrong or missing; inputs: the plan, context, decided list, and findings already addressed; output: a numbered BLOCKER / MAJOR / MINOR list with `path:line`; no edits). Then run the other CLI read-only:
+6. **Peer gate (once).** Write a prompt file (role: skeptical principal engineer; task: find what's wrong or missing; inputs: the plan, context, decided list, and findings already addressed; output: a numbered BLOCKER / MAJOR / MINOR list with `path:line`; no edits). In OpenCode use the opposite native reviewer from AGENTS.md. In Claude Code or Codex run the other CLI read-only:
    - From Claude: `codex exec --sandbox read-only -o workspace/grill-<topic>/peer-gate.md - < <promptfile>`
-   - From Codex: `claude -p "$(cat <promptfile>)" > workspace/grill-<topic>/peer-gate.md`
+   - From Codex: `claude -p --tools "Read,Glob,Grep" --allowedTools "Read,Glob,Grep" < <promptfile> > workspace/grill-<topic>/peer-gate.md`
 
    In a multi-repo workspace, run it from the workspace root so it can read the plan and every repo (Codex also needs `--skip-git-repo-check -C <workspace-root>`, since the root isn't a git repo). Tell it to check every code claim against its cited `path:line` and flag stale or overstated ones, and that finding nothing blocking is the expected result at this stage.
 
@@ -65,3 +65,5 @@ Plan: `<path>`
 ```
 
 For a plan that converges in one round with a clean peer gate, a short prose summary is fine.
+
+For cross-CLI reviews under the subscriptions profile, add `-m <CODEX_STRONG>` to Codex or `--model <CLAUDE_STRONG>` to Claude Code using the values from `agents/agentsync.conf`. In OpenCode follow the native reviewer selection in AGENTS.md. Report any unavailable gate. Never silently fall back to a different provider.

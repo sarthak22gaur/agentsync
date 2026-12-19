@@ -16,5 +16,6 @@ The templates under `skills/agentsync/templates/` are the source of truth for wh
 
 - Run `bash -n` on any shell script you touch.
 - Run `claude plugin validate .` to confirm the manifests still parse.
+- Run `python3 tests/smoke.py` for bootstrap, re-sync, role overrides, profile migration and collision checks.
 - Smoke-test a bootstrap into a throwaway temp dir and confirm `.claude/`, `.codex/`, `.opencode/`, and `.agents/skills/` populate. Do not commit the throwaway.
 - No AI attribution in commit messages.

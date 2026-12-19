@@ -8,9 +8,9 @@ argument-hint: "[project-name] — optional; defaults to basename of cwd"
 
 Bootstrap an agent/skill system in any project from a single source-of-truth `agents/` directory plus sync scripts that fan it out to `.claude/`, `.codex/`, `.opencode/`, `.github/`, the shared `.agents/skills/`, and the root `AGENTS.md`.
 
-The templates this skill copies from live alongside it at `${CLAUDE_PLUGIN_ROOT}/skills/agentsync/templates/` when installed as a plugin, or `~/.claude/skills/agentsync/templates/` when installed standalone. They're the canonical version: edit them there to evolve future scaffolds.
+Resolve `templates/` beside this SKILL.md in every client. For a Claude plugin the directory is `${CLAUDE_PLUGIN_ROOT}/skills/agentsync/templates/`. Use the installed skill's real directory when symlinked. Do not edit the plugin cache.
 
-**This skill is agentsync `0.4.1`.** (Release chore: bump this string with every version.) Bootstrap stamps it into `agents/agentsync.conf` as `AGENTSYNC_VERSION`. On reconcile, compare the project's stamped version with this one. If this one is newer, apply the intervening versions' enhancements (see [Upgrades by version](#upgrades-by-version)) and re-stamp.
+**This skill is agentsync `0.5.0`.** (Release chore: bump this string with every version.) Bootstrap stamps it into `agents/agentsync.conf` as `AGENTSYNC_VERSION`. On reconcile, compare the project's stamped version with this one. If this one is newer, apply the intervening versions' enhancements (see [Upgrades by version](#upgrades-by-version)) and re-stamp.
 
 ## How the source of truth is shaped
 
@@ -19,9 +19,11 @@ The templates this skill copies from live alongside it at `${CLAUDE_PLUGIN_ROOT}
 - `skills/<name>/SKILL.md` (plus any files beside it, such as `scripts/`): shared skills, fanned out to `.claude/skills/`, `.agents/skills/`, and `.github/skills/` (frontmatter trimmed to portable keys for the non-Claude targets).
 - `claude/agents/`, `codex/agents/`, `opencode/agents/`, `github/agents/` (all optional): hand-written, verbatim, single-surface agents. A verbatim file wins over a generated one with the same name.
 
-### Model policy: inherit, don't pin
+### Model policy
 
-Role files set **no `model`** on any surface. Every tool inherits by default: a Claude subagent without `model` falls back to the main conversation's model; Codex subagents inherit the parent's model and effort; OpenCode subagents use the invoking primary agent's model; Copilot uses the model picker's selection. Pinned model names go stale on renames and retirements, and on Codex an unknown slug stops the agent from starting. Roles pin only **reasoning effort** via `effort` (Claude `effort`, Codex `model_reasoning_effort`; `tier` is the pre-0.4.0 name and still works) and a turn cap via `maxTurns` (Claude `maxTurns`, OpenCode `steps`). When a role omits them, the generator uses `high` effort and 150 turns (60 for read-only roles). The template defaults are `high` for architect, code-reviewer, and engineer, and `medium` for the librarian. These levels are supported broadly; `xhigh` and `max` depend on the model, so opt into them per project. Per-spawn model choices (a cheaper model for a mechanical phase) belong in the `orchestrate` skill at run time, not in the role files. Pin a model only when the user asks, by adding `model:` to that role's surface block.
+New projects default to `MODEL_PROFILE="subscriptions"`. Check enabled clients and their available models with Claude Code /model, `codex debug models` and `opencode models`. Model choices belong in agentsync.conf. Claude uses sonnet, opus and fable. Codex uses gpt-6.2-sol and gpt-6.3-astra. OpenCode uses claude-agent and openai with those accounts. Copilot keeps its own selection. Do not log tokens, change accounts or substitute a billing provider. If required models are unavailable, explain the gap and offer `inherit` or configured alternatives.
+
+Omitted profiles retain inheritance. Keep explicit per-surface role models and verbatim files. A surface model override suppresses automatic variants for that role. Preserve effort, maxTurns, access and skills. Always check which variants the active client actually exposes.
 
 ---
 
@@ -56,7 +58,7 @@ Ask the user for the following. Offer defaults, and batch the questions unless o
 | `repo_shape` | detected | `single` or `multi` |
 | `skills` | `diagnosing-bugs cleanup-loop handoff` on; `swarm` and `port` off | Opt-in: `swarm` (parallel lane sessions in git worktrees, worth it only for large lane-structured plans) and `port` (porting behavior from another system or language). `grill-plan`, `grill-converge`, and `orchestrate` are always installed |
 
-Don't ask about models (see the model policy above).
+Use the model policy above unless the user requests other models.
 
 Detect, don't ask:
 - **Environment loader.** If the project root or any sub-repo has an `.envrc` (direnv/Nix), set `CODEX_EXEC_PREFIX="direnv exec ."` in `agentsync.conf`. Codex shells don't load it, so without the prefix agents conclude tools are "not installed". Also add a short **Environment** section to `agents/AGENTS.md`: tools come from the direnv environment; for one-shot commands use `cd <repo> && direnv exec . <cmd>`; retry through the prefix before concluding a tool is missing.
@@ -169,7 +171,7 @@ If the project has distinct areas with their own engineer/reviewer needs, you MA
 
 ## Step 4 — First sync
 
-Before syncing, scan the surface output dirs (`.claude/skills/`, `.agents/skills/`, `.github/skills/`, the agent dirs, and `.claude/settings.json`) for content agentsync didn't generate, especially files carrying another tool's "generated by … / do not edit" banner or a foreign manifest. The sync is merge-safe and preserves them, but if another generator co-owns a dir, report it (see "Shared output directories" in Hard Rules).
+Before syncing, scan the surface output dirs (`.claude/skills/`, `.agents/skills/`, `.opencode/skills/`, `.github/skills/`, the agent dirs, and `.claude/settings.json`) for content agentsync didn't generate, especially files carrying another tool's "generated by … / do not edit" banner or a foreign manifest. The sync is merge-safe and preserves them, but if another generator co-owns a dir, report it (see "Shared output directories" in Hard Rules).
 
 ```
 cd <workspace-root>
@@ -205,7 +207,7 @@ Print:
 - durable-references, no-commit-attribution, plan-before-code, scope-discipline, verify-with-cli
 
 ### Models
-- Inherited on every surface (none pinned). Reasoning effort per role: architect/code-reviewer/engineer high, librarian medium.
+- Report the active profile, model mappings and unavailable roles. Reasoning effort per role: architect/code-reviewer/engineer high, librarian medium.
 - Codex commands run through `<CODEX_EXEC_PREFIX>`   # if set
 
 ### Next steps
@@ -271,7 +273,7 @@ Compare and collect findings. Do NOT fix yet.
 - **Report these, do not adopt or repair them.** Never invent the missing file an orphaned artifact references. See the Artifact guardrail in Hard Rules.
 
 **6. Co-owned surface dirs** — another generator writing into a dir agentsync also writes:
-- Skills/agents in `.claude/skills/`, `.agents/skills/`, `.github/skills/`, etc. that carry another tool's "generated by … / do not edit" banner, or a foreign manifest the other tool maintains. The sync preserves them (merge-safe), but the other tool may delete agentsync's skills on its next run.
+- Skills/agents in `.claude/skills/`, `.agents/skills/`, `.opencode/skills/`, `.github/skills/`, etc. that carry another tool's "generated by … / do not edit" banner, or a foreign manifest the other tool maintains. The sync preserves them (merge-safe), but the other tool may delete agentsync's skills on its next run.
 - **Report the co-ownership and the reciprocal-clobber risk** so the user decides. See "Shared output directories" in Hard Rules.
 
 ## R3 — Report
@@ -348,7 +350,7 @@ Reconcile uses this ledger to bring a project generated by an older agentsync up
   6. **AGENTS.md / CLAUDE.md.** Add the `<!-- agentsync:roles -->` marker under **Agents** (replacing a hand-kept roster table) and `<!-- agentsync:rules -->` under a **Rules** heading. Replace any "Codex: roles are registered" wording with the delegate-by-name note from the template, and list `grill-converge`. In `claude/CLAUDE.md`, drop the agent/skill rosters (the runtime surfaces both; checked-in copies go stale) and keep only orientation, the rule headlines, and the source-of-truth note. Keep all hand-written project prose, such as environment sections.
   7. **Claude settings.** Add `claude/settings.json` with `attribution.commit` / `attribution.pr` set to `""` (the empty string hides them; the settings schema accepts only strings, so `false` is a schema error). If the project already has `.claude/settings.json`, merge the `attribution` block into its source by hand. The sync never overwrites a settings file it doesn't own. `includeCoAuthoredBy` and any `gitCommit`/`pullRequest` keys are deprecated or undocumented: replace them.
   8. **Codex base.toml.** Drop model-slug examples and the `[features] multi_agent` / `[agents] max_threads`/`max_depth` block (multi-agent is on by default, and `max_threads` is now a legacy alias). Keep any custom config the user added.
-  9. **Skills.** Replace `orchestrate` and `grill-plan` with the current templates, merging project-specific additions (area routing, test policy, push-after-commit, etc.). Add `grill-converge`. If the project already has its own `grill-converge`, offer the template's shape (a native loop, then one peer-CLI gate at the end, instead of two engines every round) as a merge.
+  9. **Skills.** Replace `orchestrate` and `grill-plan` with the current templates, merging project-specific additions (area routing, test policy, push-after-commit, etc.). Add `grill-converge`. If the project already has its own `grill-converge`, offer the template's shape (a native loop, then one independent peer gate at the end, instead of two engines every round) as a merge.
   10. Re-sync, then confirm: each surface has its agents, `.claude/settings.json` exists (or was reported as skipped), the root `AGENTS.md` contains the roles table and rules, and stale `.codex/AGENTS.md` / `.opencode/AGENTS.md` copies are gone.
 - **0.3.1** — **Fix the attribution values.** 0.3.0 shipped `claude/settings.json` with `"commit": false` / `"pr": false`, which the Claude Code settings schema rejects (both keys are strings; an empty string hides the attribution). In `agents/claude/settings.json` (or wherever the project's `attribution` block lives), change any `false` under `attribution.commit` / `attribution.pr` to `""`. In `agents/rules/no-commit-attribution.md`, change the mention of `false` to `""`. Then re-sync.
 
@@ -361,13 +363,15 @@ Reconcile uses this ledger to bring a project generated by an older agentsync up
   6. Re-sync, then confirm the new skills reached `.claude/skills/` and `.agents/skills/` (with `diagnosing-bugs/scripts/`), and the root `AGENTS.md` lists them and carries the `durable-references` rule.
 - **0.4.1** — **swarm: how lanes run.** If `agents/skills/swarm/SKILL.md` exists, merge in what it lacks: the "Lanes are sessions, never subagents" paragraph; the `Lane prompt` row in the defaults table; setup steps 5 (**Prompt**) and 6 (**Launch**: a background `claude --bg --name … --permission-mode …` session from the workspace root, with the Codex fallback of user-opened sessions and the ledger as the channel; session IDs recorded in the ledger); the watch/stop line under **Messaging** (`claude agents`, `logs`, `stop`, `attach`); and stopping lane sessions at **Cleanup**. Keep any project-pinned model, effort, or permission mode. Then re-sync.
 
+- **0.5.0** — Refresh the generator, sync scripts and `opencode-routing.md` together. Keep projects without a profile on inheritance unless they opt in. Offer the subscriptions block from the current agentsync.conf. Merge updated peer gates and role guidance, preserving custom prompts. Check for collisions in .opencode/skills and all variant names before syncing. Validate discovery in each installed client and report skipped entries. An explicit dual review requires two distinct successful child results.
+
 ---
 
 # Hard Rules (both modes)
 
 - Never write outside `agents/`, `.claude/`, `.codex/`, `.opencode/`, `.github/`, `.agents/`, the project's root `AGENTS.md`/`CLAUDE.md` (when `CLAUDE_MD_TARGET` points there)/README, or the agentsync block in the root `.gitignore`. Never edit source code.
 - Agents are generated from `roles/` for every enabled surface, Copilot included. Hand-written per-surface files (`claude/agents/`, `codex/agents/`, `opencode/agents/`, `github/agents/`) are copied verbatim and win on a name clash. Don't hand-maintain a per-surface copy of a role that exists in `roles/`.
-- Never pin a model in a template or at bootstrap. Models are inherited (see the model policy). Pin only when the user explicitly asks.
+- Follow the model profile. Never replace project overrides during an upgrade.
 - `.claude/settings.json` is written only when agentsync owns it or it doesn't exist. Never overwrite a user's settings file.
 - **Bootstrap** never overwrites an existing `.claude/agents/` etc. — if found, switch to Reconcile.
 - **Reconcile** never blind-copies templates over customized files. Audit → report → approve → apply. Customizations win over template prose; templates contribute only missing structure and newly-added hard rules, with sign-off.
@@ -395,7 +399,7 @@ The driver may create **only** these artifacts. Anything else is out of bounds.
 
 ## Shared output directories (both modes)
 
-agentsync's surface output dirs (`.claude/skills/`, `.claude/agents/`, `.claude/rules/`, `.codex/agents/`, `.agents/skills/`, `.opencode/agents/`, `.github/agents/`, `.github/skills/`) and `.claude/settings.json` are not assumed to be exclusively owned by agentsync. Another generator or the user may keep files there too.
+agentsync's surface output dirs (`.claude/skills/`, `.claude/agents/`, `.claude/rules/`, `.codex/agents/`, `.agents/skills/`, `.opencode/agents/`, `.opencode/skills/`, `.github/agents/`, `.github/skills/`) and `.claude/settings.json` are not assumed to be exclusively owned by agentsync. Another generator or the user may keep files there too.
 
 - **The sync is merge-safe.** Each managed dir carries a hidden `.agentsync-manifest` listing the entries agentsync owns. On every sync the scripts prune **only** previously-owned entries that left the source, and **never** touch entries they don't own. A skill or agent another tool wrote into a shared dir survives every sync untouched. Do not reintroduce blanket `rm -rf <dir>/*` into any sync script.
 - **But agentsync cannot control the other tool.** If another generator owns the same dir (e.g. a product's own `sync-skills` that stamps `generated by … do not edit` banners and deletes anything it didn't write), *its* next run may delete agentsync's skills. agentsync coexisting does not make the other tool coexist.
