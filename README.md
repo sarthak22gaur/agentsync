@@ -2,7 +2,7 @@
 
 One source-of-truth `agents/` directory → fanned out to every AI coding tool, with no per-tool config drift.
 
-`agentsync` is a Claude Code plugin that **scaffolds and maintains a per-project AI agent system**. You run it inside a project; it generates a single `agents/` source-of-truth directory and sync scripts that fan your agent, skill, and rule definitions out to `.claude/` (Claude Code), `.codex/` (Codex), `.opencode/` (OpenCode), and optionally `.github/` (GitHub Copilot) — plus a shared `.agents/skills/` location.
+`agentsync` is a skill for Claude Code, Codex and OpenCode that **scaffolds and maintains a per-project AI agent system**. You run it inside a project; it generates a single `agents/` source-of-truth directory and sync scripts that fan your agent, skill, and rule definitions out to `.claude/` (Claude Code), `.codex/` (Codex), `.opencode/` (OpenCode), and optionally `.github/` (GitHub Copilot) — plus a shared `.agents/skills/` location.
 
 ## The problem
 
@@ -19,7 +19,7 @@ If you use more than one AI coding tool, you end up maintaining the same agent, 
 | Skill | What it does | Installed |
 |---|---|---|
 | `grill-plan` | Stress-test a plan, interactively or as an adversarial pass | always |
-| `grill-converge` | Harden a high-stakes plan: grill rounds against architect amendments, then one peer-CLI gate | always |
+| `grill-converge` | Harden a high-stakes plan: grill rounds against architect amendments, then one independent peer gate | always |
 | `orchestrate` | Drive an approved plan through engineer → code-reviewer, phase by phase, committing as it goes | always |
 | `diagnosing-bugs` | Build a red-capable feedback loop, then reproduce, minimise, hypothesise, instrument, and fix with a regression test (ships a human-in-the-loop script template) | by default |
 | `cleanup-loop` | Audit → triage → fix → verify against concrete criteria until clean | by default |
@@ -53,7 +53,7 @@ bash agents/scripts/sync_agents.sh
         └── AGENTS.md     (read by Codex, OpenCode, Copilot)
 ```
 
-A role file has canonical frontmatter (`name`, `description`, `effort` for reasoning effort, `maxTurns` for the turn cap, `access` for read-only vs write, `surfaces`, `skills`) plus optional per-surface blocks for keys only one tool understands, such as Claude hooks, Codex nicknames, or Copilot handoffs. **No model is pinned anywhere**: every tool's subagents inherit the session model by default, and a pinned name goes stale the next time models are renamed or retired.
+A role file has canonical frontmatter (`name`, `description`, `effort` for reasoning effort, `maxTurns` for the turn cap, `access` for read-only vs write, `surfaces`, `skills`) plus optional per-surface blocks for keys only one tool understands, such as Claude hooks, Codex nicknames, or Copilot handoffs. The project model profile controls generated roles. Your main session keeps its selected model.
 
 The sync scripts use only paths derived from their own location, so the generated `agents/` tree is fully portable — there are no machine-specific paths baked in.
 
@@ -61,7 +61,7 @@ The sync is **merge-safe**: each output dir (`.claude/skills/`, `.agents/skills/
 
 ## Install
 
-### As a Claude Code plugin (recommended)
+### Claude Code plugin
 
 ```
 /plugin marketplace add sarthak22gaur/agentsync
@@ -74,23 +74,33 @@ Then, inside any project you want to set up:
 /agentsync:agentsync
 ```
 
-### Standalone skill
+### Standalone installation for Codex, OpenCode or Claude Code
 
-Drop the skill into your skills directory:
+From a checkout you intend to keep, choose one or more clients. No marketplace or Claude installation is required.
 
 ```bash
-cp -R skills/agentsync ~/.claude/skills/agentsync
+bash install.sh codex opencode
+# Optional standalone Claude installation if you do not use the plugin
+bash install.sh claude
 ```
 
-Then invoke it with `/agentsync` inside a project.
+The installer links the complete skill to each selected directory. Pulling changes in the checkout updates the links' contents. Avoid installing the same skill twice in a client. OpenCode also discovers shared Codex skills and Claude skills on some configurations.
+
+| Client | Skill directory | Start a new session in the target project and enter |
+|---|---|---|
+| Codex | `~/.agents/skills/agentsync` | `Use the agentsync skill to set up this project for Codex only` |
+| OpenCode | `$XDG_CONFIG_HOME/opencode/skills/agentsync` (defaults under `~/.config`) | `Use the agentsync skill to reconcile this project for OpenCode` |
+| Claude Code | `~/.claude/skills/agentsync` | `/agentsync` |
+
+Installation selects where you can invoke the skill. Select project outputs separately during setup. To unlink before moving the checkout, run `bash install.sh --remove codex opencode` with the same clients. Existing files and links from other installations are protected.
 
 ## Quickstart
 
 1. `cd` into the project (or multi-repo workspace root) you want to set up.
-2. Run `/agentsync:agentsync` (or `/agentsync` standalone).
+2. Invoke AgentSync using the instructions for your client above.
 3. Answer a few inputs — project name, one-line description, languages (inferred from manifests), base branch (defaults to `main`), and which tool surfaces you want. Sensible defaults are offered for all of them.
 4. agentsync scaffolds `agents/`, generates a `<project>-ground-truth` skill from your codebase, and runs the first sync.
-5. Review `agents/claude/agents/*.md` and the generated ground-truth skill, tweak anything, and re-run `bash agents/scripts/sync_agents.sh`.
+5. Review `agents/roles/*.md` and the generated ground-truth skill, tweak anything, and re-run `bash agents/scripts/sync_agents.sh`.
 
 From then on: **edit `agents/`, run the sync, and commit** `agents/` plus whatever generated output `OUTPUT_TRACKING` tells git to track.
 
@@ -116,7 +126,7 @@ agents/
 │   └── verify-with-cli.md
 ├── skills/
 │   ├── grill-plan/SKILL.md
-│   ├── grill-converge/SKILL.md     # ← harden a plan: grill rounds + one peer-CLI gate
+│   ├── grill-converge/SKILL.md     # ← harden a plan: grill rounds + one independent peer gate
 │   ├── orchestrate/SKILL.md        # ← drive a plan: engineer → reviewer per phase
 │   ├── diagnosing-bugs/            # ← SKILL.md + scripts/hitl-loop.template.sh
 │   ├── cleanup-loop/SKILL.md
@@ -146,7 +156,7 @@ Running `sync_agents.sh` then produces `.claude/`, `.codex/`, `.opencode/`, `.ag
 agentsync ships opinions, but they're all overridable:
 
 - **Four role agents** (architect / code-reviewer / engineer / librarian) are a starting taxonomy. Add, remove, rename, or split them (e.g. backend/frontend engineers). Each is one file under `agents/roles/`.
-- **Models are inherited, not pinned.** To pin one deliberately, add `model:` to that role's surface block.
+- **Models** follow the subscription profile for new projects. Existing projects can opt in by copying the model settings from the current template.
 - **Reasoning effort and turn caps** are set per role (`effort`, `maxTurns`): `high` effort for architect, reviewer, and engineer, and `medium` for the librarian. A role that omits them gets `high` and 150 turns (60 if read-only).
 - **Optional skills**: `swarm` and `port` are opt-in; `diagnosing-bugs`, `cleanup-loop`, and `handoff` are on by default. Declined ones are recorded in `SKILLS_DECLINED` so reconcile doesn't keep offering them.
 - **Base branch** defaults to `main` (`develop` if a `develop` branch already exists).
@@ -159,7 +169,7 @@ agentsync ships opinions, but they're all overridable:
 `agents/agentsync.conf` (sourced by the sync scripts; bootstrap writes it):
 
 ```sh
-AGENTSYNC_VERSION="0.4.1"          # stamped by agentsync; drives version-aware reconcile
+AGENTSYNC_VERSION="0.5.0"          # stamped by agentsync; drives version-aware reconcile
 SURFACES="claude codex opencode"   # any of: claude codex opencode github
 CLAUDE_MD_TARGET=".claude/CLAUDE.md"   # or "CLAUDE.md" for the repo root
 OUTPUT_TRACKING="root-docs"        # all | root-docs | none
@@ -184,17 +194,24 @@ agentsync is a different tool for a different job. It is a **project generator a
 
 In short: wshobson/agents distributes agents; agentsync bootstraps and maintains *your project's* agent system.
 
-## Roadmap / cross-tool support
+## Subscription routing
 
-- **Today:** agentsync runs as a **Claude Code skill/plugin**. Its *generated output* already targets **Claude Code + Codex + OpenCode + GitHub Copilot** (the templates emit `.claude/`, `.codex/`, `.opencode/`, `.github/`, and a shared `.agents/skills/`). That cross-tool *output* works now.
-- **Planned:** native **Codex** and **OpenCode** entry points for running the scaffolder *itself* (not just consuming its output).
-- **Known constraint:** Codex budgets its skill listing (about 2% of the context window) and truncates project docs past `project_doc_max_bytes` (32 KiB by default). The sync warns when the rendered `AGENTS.md` crosses 32 KiB. The agentsync driver itself is long, so a Codex port would split it into a thin entry point plus a subagent.
+Set `MODEL_PROFILE="subscriptions"` in `agents/agentsync.conf` and run `bash agents/scripts/sync_agents.sh`. Check access first using Claude Code’s `/model`, `codex debug models` and `opencode models`. Connect Claude Agent and OpenAI with ChatGPT sign-in in OpenCode. The generator never changes credentials.
 
-## Tested against
+| Work | Claude Code | Codex | OpenCode |
+|---|---|---|---|
+| Mechanical edits | Sonnet | GPT-6.2 Sol | Claude Agent Sonnet |
+| Everyday engineering | Opus | GPT-6.2 Sol | Claude Agent Opus |
+| Complex engineering, architecture, review | Fable | GPT-6.3 Astra | Claude Agent Fable or OpenAI GPT-6.3 Astra |
+| Librarian | Sonnet | GPT-6.2 Sol | Claude Agent Sonnet |
 
-- **Claude Code**: the plugin manifests validate with `claude plugin validate .`, and a bootstrap → sync into a throwaway project populates every surface.
-- **Sync scripts**: exercised with macOS's stock `/bin/bash` 3.2 and BSD `awk`/`sed`: fresh bootstrap, re-sync idempotency, pruning a removed role, preserving foreign skills, agents, and settings, and a pre-0.3.0 per-surface layout synced unchanged.
-- **Output formats** were checked against each tool's official docs as of 2026-09: Claude Code subagent/skill/rules/settings frontmatter, Codex custom agents (`.codex/agents/*.toml`, auto-discovered) and config keys, OpenCode agent `permission` / `color` / `steps`, and Copilot `.agent.md` fields and tool aliases (`read`, `search`, `edit`, `execute`). The Codex, OpenCode, and Copilot output was verified against those formats but not runtime-tested inside each tool in this release. Treat those surfaces as best-effort.
+The Claude aliases follow the signed-in account. Change `CLAUDE_FAST`, `CLAUDE_STANDARD`, `CLAUDE_STRONG`, `CODEX_STANDARD` and `CODEX_STRONG` centrally. The old default and `MODEL_PROFILE="inherit"` omit automatic pins and variants. Explicit role model blocks take precedence and disable automatic variants for that role on that surface. Copilot keeps its model picker.
+
+In OpenCode try “Plan using the Codex architect” or “Review using both.” The latter requests parallel independent `code-reviewer-fable` and `code-reviewer-astra` runs. Check both results before relying on the verdict. These are instructions, not a guarantee that the model will delegate. Reviewer permission prompts are not a process sandbox.
+
+## Verification
+
+Run `python3 tests/smoke.py` with Python 3.11+, then `claude plugin validate .`. Test project discovery in a trusted workspace with `codex debug prompt-input`, `opencode debug agents` and `opencode api skill.list --param "location[directory]=$PWD"`. A role mentioned in AGENTS.md does not prove that Codex exposes named dispatch. Check the active delegation interface.
 
 ## Warnings and disclaimers
 

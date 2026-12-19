@@ -9,12 +9,8 @@
 # auto-discovers. There's no agent picker — ask Codex to delegate ("spawn the
 # architect agent to plan X"). Codex doesn't self-delegate, so be explicit.
 #
-# Model: deliberately unset. Codex uses its default for your sign-in, and each
-# agent inherits the parent session's model; the role files pin only reasoning
-# effort. Pinning a slug here or in an agent goes stale when models are renamed
-# or retired, and an unknown slug stops agents from starting. To pin anyway, use
-# an exact slug your `codex` lists under /model.
-# model = "<exact slug from /model>"
+# The main model stays user-selected. Agent model defaults come from
+# MODEL_PROFILE in agentsync.conf. Check availability with codex debug models.
 
 # Multi-repo workspace (the root isn't a git repo): Codex treats the nearest
 # `.git` as the project root, so launching inside a sub-repo skips this

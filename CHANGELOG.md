@@ -2,6 +2,14 @@
 
 Notable changes per release. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - Unreleased
+
+- Install and remove AgentSync as a standalone skill with `bash install.sh` for Codex, OpenCode or Claude Code. Bootstrap and reconcile work with a single enabled client.
+- New projects get subscription-backed model routing and native OpenCode dual reviews. Existing projects keep inheritance until they opt in.
+- OpenCode sync writes project-local skills. Codex instructions cover clients without named role dispatch.
+- Preserve unmanaged agent and skill collisions, reject duplicate generated names, escape TOML backslashes and stop on failed generation.
+- Added repeatable bootstrap, migration and regression tests.
+
 ## [0.4.1] - 2026-10-10
 
 ### Changed
