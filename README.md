@@ -61,48 +61,86 @@ The sync is **merge-safe**: each output dir (`.claude/skills/`, `.agents/skills/
 
 ## Install
 
-### Claude Code plugin
+Install AgentSync once per machine in each client you want to use to run it. **Bootstrap each project once**, from any one of those clients. You choose which project configurations to generate during bootstrap.
 
-```
+If you use Claude Code and Codex today, follow the first two sections and skip to [Quickstart](#quickstart). You can [add OpenCode later](#add-opencode-later).
+
+### Claude Code
+
+Run these commands one at a time inside Claude Code:
+
+```text
 /plugin marketplace add sarthak22gaur/agentsync
 /plugin install agentsync@agentsync
 ```
 
-Then, inside any project you want to set up:
+Start a fresh Claude Code session in the target project and run `/agentsync:agentsync`. When prompted, specify the clients you want to configure.
 
-```
-/agentsync:agentsync
-```
+### Codex
 
-### Standalone installation for Codex, OpenCode or Claude Code
-
-From a checkout you intend to keep, choose one or more clients. No marketplace or Claude installation is required.
+Run in a terminal:
 
 ```bash
-bash install.sh codex opencode
-# Optional standalone Claude installation if you do not use the plugin
-bash install.sh claude
+codex plugin marketplace add sarthak22gaur/agentsync
+codex plugin add agentsync@agentsync
 ```
 
-The installer links the complete skill to each selected directory. Pulling changes in the checkout updates the links' contents. Avoid installing the same skill twice in a client. OpenCode also discovers shared Codex skills and Claude skills on some configurations.
+Open the project in a new Codex session. Select AgentSync from the `$` skill picker or use the [example prompt](#quickstart). Both marketplace installs use the repository's default branch, `main`.
 
-| Client | Skill directory | Start a new session in the target project and enter |
-|---|---|---|
-| Codex | `~/.agents/skills/agentsync` | `Use the agentsync skill to set up this project for Codex only` |
-| OpenCode | `$XDG_CONFIG_HOME/opencode/skills/agentsync` (defaults under `~/.config`) | `Use the agentsync skill to reconcile this project for OpenCode` |
-| Claude Code | `~/.claude/skills/agentsync` | `/agentsync` |
+### OpenCode
 
-Installation selects where you can invoke the skill. Select project outputs separately during setup. To unlink before moving the checkout, run `bash install.sh --remove codex opencode` with the same clients. Existing files and links from other installations are protected.
+OpenCode can discover skills in `~/.agents/skills` and `~/.claude/skills`. If AgentSync already appears in your skill list, skip the installation. Otherwise, run the following in a terminal:
+
+```bash
+mkdir -p ~/.local/share/agentsync
+git clone https://github.com/sarthak22gaur/agentsync.git ~/.local/share/agentsync/main
+cd ~/.local/share/agentsync/main
+bash install.sh opencode
+```
+
+If you already have a permanent checkout, run `bash install.sh opencode` from that directory instead. The installer links the skill and its templates into `~/.config/opencode/skills/agentsync` or the equivalent under `$XDG_CONFIG_HOME`. Keep the checkout in place.
+
+Start a new OpenCode session in the **target project** and ask:
+
+> Use the agentsync skill to bootstrap this project for OpenCode only. Analyze the codebase and verify the generated agents and skills.
+
+### Standalone installation and updates
+
+You can also use the checkout above for Codex or Claude Code. Choose one installation method per client to avoid duplicates. From the checkout, run any of the following:
+
+```bash
+bash install.sh codex          # ~/.agents/skills/agentsync
+bash install.sh claude         # ~/.claude/skills/agentsync
+bash install.sh codex opencode claude  # all three together
+```
+
+Invoke the standalone Claude skill with `/agentsync`. Codex and OpenCode use the same prompts as above. Run `git pull --ff-only` in the checkout to update linked skills. Before moving the checkout, run `bash install.sh --remove codex opencode claude` with just the clients you linked. The installer refuses to replace unrelated files or links.
 
 ## Quickstart
 
-1. `cd` into the project (or multi-repo workspace root) you want to set up.
-2. Invoke AgentSync using the instructions for your client above.
-3. Answer a few inputs — project name, one-line description, languages (inferred from manifests), base branch (defaults to `main`), and which tool surfaces you want. Sensible defaults are offered for all of them.
-4. agentsync scaffolds `agents/`, generates a `<project>-ground-truth` skill from your codebase, and runs the first sync.
-5. Review `agents/roles/*.md` and the generated ground-truth skill, tweak anything, and re-run `bash agents/scripts/sync_agents.sh`.
+Open the project root (or the workspace root for multiple repositories) in one client. For a new project using Claude Code and Codex, invoke AgentSync as described above and give it this request:
 
-From then on: **edit `agents/`, run the sync, and commit** `agents/` plus whatever generated output `OUTPUT_TRACKING` tells git to track.
+> Use the agentsync skill to bootstrap this project for Claude Code and Codex only. Use the subscriptions model profile, analyze the codebase, generate the project ground-truth skill, and verify the first sync.
+
+The default selection includes OpenCode, so specify **Claude Code and Codex only** if you want to leave it out. Confirm the project description, languages, base branch and optional skills. The resulting `agents/agentsync.conf` should contain `SURFACES="claude codex"`.
+
+Review `agents/roles/` and `agents/skills/<project>-ground-truth/SKILL.md`. The first sync writes `.claude/`, `.codex/`, shared skills in `.agents/skills/` and root `AGENTS.md`. Open fresh sessions in both clients to check discovery.
+
+For subsequent edits, change the source files under `agents/` and run this from the project root:
+
+```bash
+bash agents/scripts/sync_agents.sh
+```
+
+Review the diff and commit `agents/` plus the generated outputs selected by `OUTPUT_TRACKING`.
+
+### Add OpenCode later
+
+To invoke AgentSync in OpenCode itself, follow the [OpenCode installation steps](#opencode). In any client with AgentSync installed, open the existing project and ask:
+
+> Use agentsync to reconcile this project. Keep Claude Code and Codex enabled, add OpenCode, preserve my customizations, and show me the proposed changes before applying them.
+
+After approval and sync, check `SURFACES="claude codex opencode"` in `agents/agentsync.conf` and verify that OpenCode discovers the roles and skills under `.opencode/`. Use reconcile whenever you want to bring an existing project up to date after upgrading AgentSync.
 
 ## Example: a generated `agents/` tree
 
