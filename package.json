@@ -1,0 +1,16 @@
+{
+  "name": "agentsync",
+  "version": "0.6.0",
+  "description": "OpenCode plugin entrypoint for the agentsync skill. Installed from Git, not published to npm.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./.opencode-plugin/index.js"
+  },
+  "files": [
+    ".opencode-plugin",
+    "skills"
+  ],
+  "repository": "github:sarthak22gaur/agentsync",
+  "license": "MIT"
+}

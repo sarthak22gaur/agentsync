@@ -1,7 +1,7 @@
 ---
 name: agentsync
-description: Bootstrap OR reconcile a multi-surface agent/skill system in any project. On a fresh project, scaffolds a source-of-truth agents/ directory with single-source role files (architect, code-reviewer, engineer, librarian) generated for Claude Code, Codex, OpenCode, and GitHub Copilot, shared hard rules, the grill-plan / grill-converge / orchestrate / diagnosing-bugs / cleanup-loop / handoff skills (plus opt-in swarm and port), and sync scripts, then analyzes the codebase to generate a project ground-truth skill. On a project that already has a setup, audits it for gaps, sync drift, stale ground-truth, and version upgrades, then updates it in place without clobbering customizations. Use when starting a new project, onboarding agents into an existing one, or refreshing an existing agent setup.
-argument-hint: "[project-name] — optional; defaults to basename of cwd"
+description: Bootstrap OR reconcile a multi-surface agent/skill system in any project. On a fresh project, scaffolds a source-of-truth agents/ directory with single-source role files (architect, code-reviewer, engineer, librarian) generated for Claude Code, Codex, OpenCode, and GitHub Copilot, shared hard rules, the grill-plan / grill-converge / orchestrate / diagnosing-bugs / cleanup-loop / handoff skills (plus opt-in swarm and port), and sync scripts, then analyzes the codebase to generate a project ground-truth skill. On a project that already has a setup, audits it for gaps, sync drift, stale ground-truth, and version upgrades, then updates it in place without clobbering customizations. Can also find every agentsync project on the machine and update them all in one run. Use when starting a new project, onboarding agents into an existing one, refreshing an existing agent setup, or updating all agentsync projects at once.
+argument-hint: "[project-name | all] — project-name defaults to basename of cwd; all updates every agentsync project"
 ---
 
 # agentsync
@@ -10,20 +10,26 @@ Bootstrap an agent/skill system in any project from a single source-of-truth `ag
 
 Resolve `templates/` beside this SKILL.md in every client. For a Claude plugin the directory is `${CLAUDE_PLUGIN_ROOT}/skills/agentsync/templates/`. Use the installed skill's real directory when symlinked. Do not edit the plugin cache.
 
-**This skill is agentsync `0.5.0`.** (Release chore: bump this string with every version.) Bootstrap stamps it into `agents/agentsync.conf` as `AGENTSYNC_VERSION`. On reconcile, compare the project's stamped version with this one. If this one is newer, apply the intervening versions' enhancements (see [Upgrades by version](#upgrades-by-version)) and re-stamp.
+**This skill is agentsync `0.6.0`.** (Release chore: bump this string with every version.) Bootstrap stamps it into `agents/agentsync.conf` as `AGENTSYNC_VERSION`. On reconcile, compare the project's stamped version with this one. If this one is newer, apply the intervening versions' enhancements (see [Upgrades by version](#upgrades-by-version)) and re-stamp.
+
+**Last version with project changes: `0.6.0`.** (Release chore: raise this only when the release's ledger entry asks projects to change something.) A project stamped with this version or later is up to date. Don't touch it just to move the stamp.
 
 ## How the source of truth is shaped
 
-- `roles/<name>.md`: **one file per agent.** Canonical frontmatter (`name`, `description`, `effort`, `maxTurns`, `access`, `surfaces`, `skills`) plus optional per-surface blocks (`claude:`, `codex:`, `opencode:`, `github:`) holding keys only that tool understands. `scripts/gen_agents.sh` derives each tool's native file from it. This replaces the pre-0.3.0 layout of four hand-kept copies per agent, which drifted apart.
+- `roles/<name>.md`: **one file per agent.** Canonical frontmatter (`name`, `description`, `effort`, `maxTurns`, `surfaces`, `skills`) plus optional per-surface blocks (`claude:`, `codex:`, `opencode:`, `github:`) holding keys only that tool understands. `scripts/gen_agents.sh` derives each tool's native file from it. This replaces the pre-0.3.0 layout of four hand-kept copies per agent, which drifted apart.
 - `rules/*.md`: shared hard rules. They go to `.claude/rules/` and are injected into the root `AGENTS.md`, which Codex, OpenCode, and Copilot read. Claude-only rules can live in `claude/rules/`.
 - `skills/<name>/SKILL.md` (plus any files beside it, such as `scripts/`): shared skills, fanned out to `.claude/skills/`, `.agents/skills/`, and `.github/skills/` (frontmatter trimmed to portable keys for the non-Claude targets).
 - `claude/agents/`, `codex/agents/`, `opencode/agents/`, `github/agents/` (all optional): hand-written, verbatim, single-surface agents. A verbatim file wins over a generated one with the same name.
+
+### Permissions
+
+Roles are personas with full permissions. Generated agents carry no tool, sandbox or permission limits: Claude and Copilot agents get every tool, Codex agents inherit the session's sandbox, and OpenCode agents allow every action. What a role does and doesn't do (the reviewer reports, the architect designs) lives in its prose. Don't add restrictions unless the user asks. If they do, use the native key in that role's surface block.
 
 ### Model policy
 
 New projects default to `MODEL_PROFILE="subscriptions"`. Check enabled clients and their available models with Claude Code /model, `codex debug models` and `opencode models`. Model choices belong in agentsync.conf. Claude uses sonnet, opus and fable. Codex uses gpt-6.2-sol and gpt-6.3-astra. OpenCode uses claude-agent and openai with those accounts. Copilot keeps its own selection. Do not log tokens, change accounts or substitute a billing provider. If required models are unavailable, explain the gap and offer `inherit` or configured alternatives.
 
-Omitted profiles retain inheritance. Keep explicit per-surface role models and verbatim files. A surface model override suppresses automatic variants for that role. Preserve effort, maxTurns, access and skills. Always check which variants the active client actually exposes.
+Omitted profiles retain inheritance. Keep explicit per-surface role models and verbatim files. A surface model override suppresses automatic variants for that role. Preserve effort, maxTurns and skills. Always check which variants the active client actually exposes.
 
 ---
 
@@ -31,6 +37,7 @@ Omitted profiles retain inheritance. Keep explicit per-surface role models and v
 
 Run bootstrap and reconcile in the current client. Use its own file, shell and question tools or ask in chat. No other client is required. Honor explicit output selections, including Codex alone or OpenCode alone. Skip questions, hooks, model probes and verification for disabled clients. If a selected client is unavailable, verify its files and report live discovery as untested.
 
+0. **All projects at once?** Go to **Mode C: Fleet** if the user asks for all/every project (`all`, "update all my repos"). Also go there if they named no project and cwd is only a folder of projects: no `.git/`, no source-of-truth dir of its own, and two or more projects below it that have one. In that case pass cwd as the search root.
 1. Confirm cwd is the target project root (or the workspace root for a multi-repo workspace).
 2. **Detect mode by checking for an existing setup.** The source-of-truth dir is usually `agents/`, but users sometimes rename it (e.g. `<project>-agents/`, kept as its own repo inside a multi-repo workspace). Treat any immediate subdir holding `agentsync.conf` or `scripts/sync_agents.sh` as the source of truth, and use its real name wherever this skill says `agents/`.
    - Found → **Mode B: Reconcile** (jump to the Reconcile section).
@@ -319,7 +326,7 @@ Ask the user which findings to apply. Default recommendation: apply all structur
 - **Stale ground-truth**: edit the ground-truth skill surgically. Same anti-bloat discipline as Mode A — remove dead claims, add only grounded new ones, cap length. Never pad.
 - **Stale AGENTS.md/CLAUDE.md fields**: edit the source (`agents/AGENTS.md`, `agents/claude/CLAUDE.md`) — only the drifted derived fields — then re-sync. Leave hand-written prose untouched.
 - **Version upgrades & content drift**: merge each approved enhancement into the existing role (or legacy agent) file. Keep the user's role prose, insert the missing directive, and apply the effort change. Show the diff.
-- **Migration to `roles/`** (0.3.0): for each agent, write `roles/<name>.md` whose body starts from the most complete existing variant (usually the Claude one), folding in any directive only another surface's copy had. Carry each surface's native-only keys into its block: Claude `color`/`maxTurns`/`hooks`/`permissionMode`/`disallowedTools`, Codex `nickname_candidates`, OpenCode `temperature`/`steps`/`color`, Copilot `handoffs`/`argument-hint`. Map `effort`/`model_reasoning_effort` to `effort` (and a shared `maxTurns`/`steps` to `maxTurns`), and tools/sandbox to `access`. Remove the migrated per-surface files only after a scratch sync shows equivalent output, and show the user the before/after for one agent first. Agents that exist on one surface only can stay as verbatim per-surface files.
+- **Migration to `roles/`** (0.3.0): for each agent, write `roles/<name>.md` whose body starts from the most complete existing variant (usually the Claude one), folding in any directive only another surface's copy had. Carry each surface's native-only keys into its block: Claude `color`/`maxTurns`/`hooks`, Codex `nickname_candidates`, OpenCode `temperature`/`steps`/`color`, Copilot `handoffs`/`argument-hint`. Map `effort`/`model_reasoning_effort` to `effort` (and a shared `maxTurns`/`steps` to `maxTurns`). Drop tool, sandbox and permission restrictions (see Permissions). Remove the migrated per-surface files only after a scratch sync shows equivalent output, and show the user the before/after for one agent first. Agents that exist on one surface only can stay as verbatim per-surface files.
 - **Re-stamp**: once the approved version upgrades are applied, set `AGENTSYNC_VERSION` in `agents/agentsync.conf` to this skill's version (create the conf if the project lacked one). If the user declined some upgrades, do **not** advance the stamp past them — leave it at the newest version whose upgrades are fully applied, so the rest resurface next run.
 - **Never** overwrite a customized agent's role description wholesale. When a template stub and a customized file conflict, the customization wins for prose; the template wins only for newly-added hard rules, and only with user sign-off.
 
@@ -330,6 +337,74 @@ bash agents/scripts/sync_agents.sh
 ```
 
 Then report what changed (including the `AGENTSYNC_VERSION` stamp before → after), what was intentionally left alone, and any findings the user declined.
+
+---
+
+# Mode C: Fleet (every project in one run)
+
+Goal: one request, one confirmation, then every project updated without opening a session in each. Each project gets the same reconcile as Mode B, run by its own worker, with the decisions that would need a conversation deferred instead of guessed.
+
+`scripts/fleet.sh` sits beside this SKILL.md. It only reads projects. Call it by absolute path.
+
+## F1 — Discover
+
+Run `bash <skill-dir>/scripts/fleet.sh list`, adding any roots the user named. It can take a minute over a home directory. Pass on any warning it prints about unreadable directories: projects there are missing from the list.
+
+| Status | Meaning | Default |
+|---|---|---|
+| `ready` | older stamp, clean, reconcilable | update |
+| `current` | has every project change released so far | skip |
+| `dirty` | uncommitted changes in files agentsync would touch | skip until committed |
+| `legacy` | pre-0.3.0 per-surface layout | skip; needs Mode B on its own, because the roles migration requires a before/after review |
+| `newer` | stamped by a newer agentsync than this skill | skip; this skill is outdated, so tell the user to update it |
+| `worktree` | linked worktree of another checkout | skip; it gets the update by merging |
+| `duplicate` | another clone of a listed project | skip |
+| `nested`, `unversioned` | a copy inside another repo, or not in git | skip |
+
+The user can add a `duplicate` or `nested` project by naming it. Never run on `dirty`, `newer`, `legacy`, `worktree` or `unversioned` in this mode.
+
+## F2 — Confirm once
+
+Show the `ready` projects (path, version, branch) and the skipped ones with reasons. Collapse `nested` and `unversioned` to a count. Point out projects on a non-default branch, since the changes land in that branch's working tree. Then ask everything in one go:
+
+1. Which projects to update (default: all `ready`).
+2. For projects whose profile is `inherit`: keep it (default) or adopt the `subscriptions` model profile.
+3. If any selected project is stamped older than 0.6.0, say that the update removes every role's tool, sandbox and permission limits, custom ones included, and that OpenCode agents then act without asking, `git push` included. Let the user exclude projects from that change; an exclusion counts as a deferred ledger change.
+4. Recommended template skills a project lacks and hasn't declined: leave out (default) or add.
+
+Skip a question that applies to no project, and one the user's request already answered. If the user said not to ask, use the defaults. This confirmation replaces R3's per-project approval, for the F3 scope only. To always ignore a directory or limit the search, offer to write `skip <dir>` or `root <dir>` lines to `~/.config/agentsync/fleet.conf` (under `$XDG_CONFIG_HOME` if set). It is the only file outside the projects this mode may write.
+
+## F3 — One worker per project
+
+Spawn one write-capable subagent per project, in parallel up to the client's limit. Without subagents, do the projects one after another yourself. If the client blocks access outside cwd, report which projects were blocked and suggest starting the session from their common parent directory. Don't work around the block.
+
+Give each worker the absolute paths of this SKILL.md, `scripts/fleet.sh`, the project root and its source dir, the F2 answers, and these instructions:
+
+1. **Drift gate.** Run `fleet.sh drift <source_dir>` before changing anything. Exit 3 means live generated files differ from what the sync would write. The sync would overwrite them, and they are often gitignored, so the edit could not be recovered. Stop without changes and return the diff as `blocked`. Any other failure is `blocked` too.
+2. **Audit** with Mode B, R1 and R2.
+3. **Apply without asking** only:
+   - Ledger entries newer than the stamp, and content drift, where the change is additive or replaces text the project never customized. Merge into customized files and keep the project's prose.
+   - `scripts/` and `opencode-routing.md` from the templates. If a script's difference isn't explained by the version gap (check the project's git history for local edits), port that edit onto the new script instead of dropping it.
+   - Missing shared rules, conf keys at their defaults, and dead paths or renamed commands in the ground-truth skill that the code proves wrong.
+   - The F2 choices.
+4. **Defer** everything else, and list it: conflicts between a customization and a template change, removals of project text that no ledger entry calls for, a rule, role or skill the project appears to have left out on purpose (such as a project with no roles), foreign artifacts, co-owned dirs. Never guess an answer the user would have been asked for.
+5. **Sync and verify.** Run the project's `sync_agents.sh` twice. Both must succeed and `fleet.sh drift` must then report no drift. Review `git diff` for lost customizations and for changes outside the paths in Hard Rules. On a failure you can't fix, restore the files you changed, and only those, re-sync, and return `failed`.
+6. **Re-stamp** under R4's rule: a deferred ledger change holds the stamp back. Optional offers (skills, model profile) don't.
+7. **Never commit, stage, stash, push, or switch branches.** Leave the diff in the working tree.
+8. Return: status (`updated`, `partial`, `blocked`, `failed`), stamp before → after, what changed, and what was deferred with the reason.
+
+One project's failure doesn't stop the others.
+
+## F4 — Report
+
+Check each result yourself before reporting: read the stamp, and run `git status --short` in the project. A worker with no final report counts as `failed`, not `updated`.
+
+```markdown
+| Project | Result | Version | Branch | Deferred |
+|---|---|---|---|---|
+```
+
+Below the table, list the deferred decisions and blocked diffs per project, so the user can answer them in one reply. Then list the skipped projects. Say that nothing was committed, and offer to commit per project. Commit only if the user asks, following each project's own rules.
 
 ---
 
@@ -366,22 +441,27 @@ Reconcile uses this ledger to bring a project generated by an older agentsync up
 - **0.4.1** — **swarm: how lanes run.** If `agents/skills/swarm/SKILL.md` exists, merge in what it lacks: the "Lanes are sessions, never subagents" paragraph; the `Lane prompt` row in the defaults table; setup steps 5 (**Prompt**) and 6 (**Launch**: a background `claude --bg --name … --permission-mode …` session from the workspace root, with the Codex fallback of user-opened sessions and the ledger as the channel; session IDs recorded in the ledger); the watch/stop line under **Messaging** (`claude agents`, `logs`, `stop`, `attach`); and stopping lane sessions at **Cleanup**. Keep any project-pinned model, effort, or permission mode. Then re-sync.
 
 - **0.5.0** — Refresh the generator, sync scripts and `opencode-routing.md` together. Keep projects without a profile on inheritance unless they opt in. Offer the subscriptions block from the current agentsync.conf. Merge updated peer gates and role guidance, preserving custom prompts. Check for collisions in .opencode/skills and all variant names before syncing. Validate discovery in each installed client and report skipped entries. An explicit dual review requires two distinct successful child results.
+- **0.6.0** — **Every role gets full permissions.** Roles are personas now, not sandboxes.
+  1. **Scripts.** Refresh `gen_agents.sh` and `sync_agents.sh`, plus `opencode-routing.md`. The new generator ignores `access` and writes no tool, sandbox or permission limits.
+  2. **Roles.** In every `roles/*.md`, project-specific roles included, remove `access`, and from the surface blocks remove `tools`, `disallowedTools`, `permissionMode`, `sandbox_mode`, `permission` and `permissions` with their nested lines. Do the same in verbatim `<surface>/agents/` files; an OpenCode one then needs `permissions` allowing `*` on `*`, as the generator writes. These keys still win over the generator, so a leftover one keeps that role restricted. List any restriction that wasn't a template default in the report, so the user can put it back. Keep hooks, colors, models, and the prose about what each role does.
+  3. **Wording.** Where the reviewer role says it is read-only, say it reports findings and never edits. Remove `access` from `agents/README.md`.
+  4. Re-sync, then confirm no generated agent has a restriction key. The sync overwrites `.claude/settings.json` only if agentsync owns it, and this change needs no edit there.
 
 ---
 
-# Hard Rules (both modes)
+# Hard Rules (all modes)
 
 - Never write outside `agents/`, `.claude/`, `.codex/`, `.opencode/`, `.github/`, `.agents/`, the project's root `AGENTS.md`/`CLAUDE.md` (when `CLAUDE_MD_TARGET` points there)/README, or the agentsync block in the root `.gitignore`. Never edit source code.
 - Agents are generated from `roles/` for every enabled surface, Copilot included. Hand-written per-surface files (`claude/agents/`, `codex/agents/`, `opencode/agents/`, `github/agents/`) are copied verbatim and win on a name clash. Don't hand-maintain a per-surface copy of a role that exists in `roles/`.
 - Follow the model profile. Never replace project overrides during an upgrade.
 - `.claude/settings.json` is written only when agentsync owns it or it doesn't exist. Never overwrite a user's settings file.
 - **Bootstrap** never overwrites an existing `.claude/agents/` etc. — if found, switch to Reconcile.
-- **Reconcile** never blind-copies templates over customized files. Audit → report → approve → apply. Customizations win over template prose; templates contribute only missing structure and newly-added hard rules, with sign-off.
+- **Reconcile** never blind-copies templates over customized files. Audit → report → approve → apply. In Mode C the F2 confirmation is the approval, limited to the F3 scope. Customizations win over template prose; templates contribute only missing structure and newly-added hard rules, with sign-off.
 - Templates in the agentsync templates directory are read-only at runtime. To evolve them, the user edits there directly.
 - No AI attribution in any generated file.
 - When in doubt during ground-truth generation or refresh, write less. Stub sections the user can fill in are fine; invented prose is not.
 
-## Artifact guardrail (both modes)
+## Artifact guardrail (all modes)
 
 The driver may create **only** these artifacts. Anything else is out of bounds.
 
@@ -399,7 +479,7 @@ The driver may create **only** these artifacts. Anything else is out of bounds.
 - Leftover artifacts from prior runs — especially in untracked locations like `.git/hooks/` that survive `git restore` — must be **surfaced**, not perpetuated. Treat "looks agentsync-installed but isn't in the template set" as a red flag to report, not adopt.
 - If a hook (or similar) is genuinely wanted, it belongs in a future template version (tracked, consented, distributed via `core.hooksPath` to a tracked dir) — never improvised at run time.
 
-## Shared output directories (both modes)
+## Shared output directories (all modes)
 
 agentsync's surface output dirs (`.claude/skills/`, `.claude/agents/`, `.claude/rules/`, `.codex/agents/`, `.agents/skills/`, `.opencode/agents/`, `.opencode/skills/`, `.github/agents/`, `.github/skills/`) and `.claude/settings.json` are not assumed to be exclusively owned by agentsync. Another generator or the user may keep files there too.
 

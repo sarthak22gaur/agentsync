@@ -2,7 +2,18 @@
 
 Notable changes per release. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/spec/v2.0.0.html).
 
-## [0.5.0] - Unreleased
+## [0.6.0] - Unreleased
+
+### Added
+- **Fleet mode.** `agentsync all` finds every agentsync project on the machine, asks for one confirmation, then reconciles each project with its own worker and reports the results together. Decisions that need the user are deferred, and nothing is committed.
+- `scripts/fleet.sh`, shipped beside the skill. `list` finds and classifies projects without running their code, and filters out worktrees, extra clones, nested copies and projects with uncommitted agent changes. `drift` compares live generated files with what the project's own sync would write, so a hand edit is caught before a sync overwrites it. Optional `~/.config/agentsync/fleet.conf` sets search roots and skips.
+- **OpenCode plugin.** Install with `opencode plugin add github:sarthak22gaur/agentsync#main`, matching the Claude Code and Codex plugin installs. `install.sh opencode` still works.
+
+### Changed
+- **Every role has full permissions.** Roles are personas: what each one does is in its prose, not enforced by tool lists or sandboxes. Generated Claude and Copilot agents get every tool, Codex agents inherit the session's sandbox, and OpenCode agents allow every action, so `git push` no longer asks there. The `access` key is gone and ignored if present. A native key in a role's surface block still restricts that role.
+- A role without `maxTurns` gets 150 turns. Read-only roles used to get 60.
+
+## [0.5.0] - 2026-12-19
 
 - Install and remove AgentSync as a standalone skill with `bash install.sh` for Codex, OpenCode or Claude Code. Bootstrap and reconcile work with a single enabled client.
 - New projects get subscription-backed model routing and native OpenCode dual reviews. Existing projects keep inheritance until they opt in.

@@ -3,12 +3,10 @@ name: librarian
 description: Knowledge engineer for {{PROJECT_NAME}}. Keeps the agents/ source of truth (roles, skills, rules, ground-truth) accurate and compact, then re-syncs. Use when asked to add, update, or compact agents or skills, or when ground-truth has drifted from the code.
 effort: medium
 maxTurns: 40
-access: write
 surfaces: [claude, codex, opencode, github]
 skills: []
 claude:
   color: purple
-  disallowedTools: [NotebookEdit, Agent]
 codex:
   nickname_candidates: ["Librarian", "Curator"]
 opencode:
