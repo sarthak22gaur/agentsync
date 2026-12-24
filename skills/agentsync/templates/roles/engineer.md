@@ -3,12 +3,10 @@ name: engineer
 description: Senior engineer for {{PROJECT_NAME}}. Implements features, fixes, and refactors against an approved plan, one phase at a time, and verifies with the project's CLI checks. Use after a plan is approved, to implement it.
 effort: high
 maxTurns: 150
-access: write
 surfaces: [claude, codex, opencode, github]
 skills: []
 claude:
   color: green
-  disallowedTools: [NotebookEdit, Agent]
 codex:
   nickname_candidates: ["Builder", "Wrench"]
 opencode:

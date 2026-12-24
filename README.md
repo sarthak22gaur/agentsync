@@ -8,11 +8,13 @@ One source-of-truth `agents/` directory → fanned out to every AI coding tool, 
 
 If you use more than one AI coding tool, you end up maintaining the same agent, skill, and rule definitions several times, in several formats, and they drift. agentsync makes one directory the source of truth and treats `.claude/`, `.codex/`, `.opencode/`, and `.github/agents/` as **generated artifacts** that you never hand-edit. Each agent is written **once**, in `agents/roles/<name>.md`, and generated into every tool's native format.
 
-## Two modes
+## Three modes
 
 **Bootstrap** (fresh project) scaffolds the `agents/` source-of-truth tree: four single-source role agents (architect, code-reviewer, engineer, librarian), five shared hard rules (no AI attribution, plan before code, scope discipline and a defect bar for reviews, verify with the CLI rather than the editor, and durable references that keep private planning paths out of code and commits), a set of workflow skills, and the sync scripts. It then **analyzes your codebase** to generate a project-specific `<project>-ground-truth` skill, so agents start with real orientation.
 
 **Reconcile** (existing setup) — audits an existing `agents/` setup for: structural gaps (missing agents, surfaces, or rules), sync drift (a tool's generated files were hand-edited or never re-synced), stale ground-truth (documented paths or stack that no longer match the code), and version upgrades or template improvements you haven't picked up, including migrating a pre-0.3.0 per-surface layout to single-source roles. It reports findings first, then applies only what you approve — it never clobbers your customizations.
+
+**Fleet** (every project at once) finds all the agentsync projects on your machine, asks for one confirmation, and reconciles each of them in parallel. See [Update every project at once](#update-every-project-at-once).
 
 ### Skills
 
@@ -53,7 +55,7 @@ bash agents/scripts/sync_agents.sh
         └── AGENTS.md     (read by Codex, OpenCode, Copilot)
 ```
 
-A role file has canonical frontmatter (`name`, `description`, `effort` for reasoning effort, `maxTurns` for the turn cap, `access` for read-only vs write, `surfaces`, `skills`) plus optional per-surface blocks for keys only one tool understands, such as Claude hooks, Codex nicknames, or Copilot handoffs. The project model profile controls generated roles. Your main session keeps its selected model.
+A role file has canonical frontmatter (`name`, `description`, `effort` for reasoning effort, `maxTurns` for the turn cap, `surfaces`, `skills`) plus optional per-surface blocks for keys only one tool understands, such as Claude hooks, Codex nicknames, or Copilot handoffs. The project model profile controls generated roles. Your main session keeps its selected model.
 
 The sync scripts use only paths derived from their own location, so the generated `agents/` tree is fully portable — there are no machine-specific paths baked in.
 
@@ -89,16 +91,15 @@ Open the project in a new Codex session. Select AgentSync from the `$` skill pic
 
 ### OpenCode
 
-OpenCode can discover skills in `~/.agents/skills` and `~/.claude/skills`. If AgentSync already appears in your skill list, skip the installation. Otherwise, run the following in a terminal:
+Run in a terminal:
 
 ```bash
-mkdir -p ~/.local/share/agentsync
-git clone https://github.com/sarthak22gaur/agentsync.git ~/.local/share/agentsync/main
-cd ~/.local/share/agentsync/main
-bash install.sh opencode
+opencode plugin add github:sarthak22gaur/agentsync#main
 ```
 
-If you already have a permanent checkout, run `bash install.sh opencode` from that directory instead. The installer links the skill and its templates into `~/.config/opencode/skills/agentsync` or the equivalent under `$XDG_CONFIG_HOME`. Keep the checkout in place.
+This adds AgentSync to your global OpenCode configuration. Because it follows the `main` branch, OpenCode keeps it up to date. Remove it with `opencode plugin remove github:sarthak22gaur/agentsync#main`.
+
+OpenCode also discovers skills in `~/.config/opencode/skills`, `~/.agents/skills` and `~/.claude/skills`. If AgentSync already appears in your skill list, remove that copy first so you don't keep two versions.
 
 Start a new OpenCode session in the **target project** and ask:
 
@@ -106,9 +107,18 @@ Start a new OpenCode session in the **target project** and ask:
 
 ### Standalone installation and updates
 
-You can also use the checkout above for Codex or Claude Code. Choose one installation method per client to avoid duplicates. From the checkout, run any of the following:
+Instead of a plugin, you can link the skill from a permanent checkout:
 
 ```bash
+mkdir -p ~/.local/share/agentsync
+git clone https://github.com/sarthak22gaur/agentsync.git ~/.local/share/agentsync/main
+cd ~/.local/share/agentsync/main
+```
+
+Choose one installation method per client to avoid duplicates. From the checkout, run any of the following:
+
+```bash
+bash install.sh opencode       # ~/.config/opencode/skills/agentsync
 bash install.sh codex          # ~/.agents/skills/agentsync
 bash install.sh claude         # ~/.claude/skills/agentsync
 bash install.sh codex opencode claude  # all three together
@@ -141,6 +151,30 @@ To invoke AgentSync in OpenCode itself, follow the [OpenCode installation steps]
 > Use agentsync to reconcile this project. Keep Claude Code and Codex enabled, add OpenCode, preserve my customizations, and show me the proposed changes before applying them.
 
 After approval and sync, check `SURFACES="claude codex opencode"` in `agents/agentsync.conf` and verify that OpenCode discovers the roles and skills under `.opencode/`. Use reconcile whenever you want to bring an existing project up to date after upgrading AgentSync.
+
+### Update every project at once
+
+After upgrading AgentSync, start one session from the folder that holds your projects and run `/agentsync:agentsync all` in Claude Code, or ask in any client:
+
+> Use agentsync to update all my projects.
+
+It lists the projects it found, asks once which to update, then runs one worker per project. Each worker merges the new version into that project, keeps your customizations, re-syncs and checks the result. Anything that needs your judgment is deferred and listed at the end. Nothing is committed, so you can review each project's diff.
+
+It skips projects with uncommitted changes in agent files, pre-0.3.0 layouts, linked worktrees, extra clones, and copies that aren't in git. A project whose generated files were edited by hand is left untouched and reported, because a sync would overwrite the edit.
+
+To see the list without updating anything, run this from a checkout:
+
+```bash
+bash skills/agentsync/scripts/fleet.sh list            # searches your home directory
+bash skills/agentsync/scripts/fleet.sh list ~/projects # or only these folders
+```
+
+To change the default search, create `~/.config/agentsync/fleet.conf`:
+
+```text
+root ~/projects
+skip ~/projects/archive
+```
 
 ## Example: a generated `agents/` tree
 
@@ -195,7 +229,8 @@ agentsync ships opinions, but they're all overridable:
 
 - **Four role agents** (architect / code-reviewer / engineer / librarian) are a starting taxonomy. Add, remove, rename, or split them (e.g. backend/frontend engineers). Each is one file under `agents/roles/`.
 - **Models** follow the subscription profile for new projects. Existing projects can opt in by copying the model settings from the current template.
-- **Reasoning effort and turn caps** are set per role (`effort`, `maxTurns`): `high` effort for architect, reviewer, and engineer, and `medium` for the librarian. A role that omits them gets `high` and 150 turns (60 if read-only).
+- **Reasoning effort and turn caps** are set per role (`effort`, `maxTurns`): `high` effort for architect, reviewer, and engineer, and `medium` for the librarian. A role that omits them gets `high` and 150 turns.
+- **Permissions**: every role has full permissions. A role is a persona, so "the reviewer doesn't edit" is an instruction, not an enforced limit. Claude and Copilot agents get every tool, Codex agents inherit the session's sandbox, and OpenCode agents allow every action, including `git push`, without asking. To restrict one role, set `tools` / `disallowedTools`, `sandbox_mode` or `permissions` in that surface's block.
 - **Optional skills**: `swarm` and `port` are opt-in; `diagnosing-bugs`, `cleanup-loop`, and `handoff` are on by default. Declined ones are recorded in `SKILLS_DECLINED` so reconcile doesn't keep offering them.
 - **Base branch** defaults to `main` (`develop` if a `develop` branch already exists).
 - **Rules** are opinionated and meant to be edited or dropped if they don't fit your workflow.
@@ -207,7 +242,7 @@ agentsync ships opinions, but they're all overridable:
 `agents/agentsync.conf` (sourced by the sync scripts; bootstrap writes it):
 
 ```sh
-AGENTSYNC_VERSION="0.5.0"          # stamped by agentsync; drives version-aware reconcile
+AGENTSYNC_VERSION="0.6.0"          # stamped by agentsync; drives version-aware reconcile
 SURFACES="claude codex opencode"   # any of: claude codex opencode github
 CLAUDE_MD_TARGET=".claude/CLAUDE.md"   # or "CLAUDE.md" for the repo root
 OUTPUT_TRACKING="root-docs"        # all | root-docs | none
@@ -245,7 +280,7 @@ Set `MODEL_PROFILE="subscriptions"` in `agents/agentsync.conf` and run `bash age
 
 The Claude aliases follow the signed-in account. Change `CLAUDE_FAST`, `CLAUDE_STANDARD`, `CLAUDE_STRONG`, `CODEX_STANDARD` and `CODEX_STRONG` centrally. The old default and `MODEL_PROFILE="inherit"` omit automatic pins and variants. Explicit role model blocks take precedence and disable automatic variants for that role on that surface. Copilot keeps its model picker.
 
-In OpenCode try “Plan using the Codex architect” or “Review using both.” The latter requests parallel independent `code-reviewer-fable` and `code-reviewer-astra` runs. Check both results before relying on the verdict. These are instructions, not a guarantee that the model will delegate. Reviewer permission prompts are not a process sandbox.
+In OpenCode try “Plan using the Codex architect” or “Review using both.” The latter requests parallel independent `code-reviewer-fable` and `code-reviewer-astra` runs. Check both results before relying on the verdict. These are instructions, not a guarantee that the model will delegate. Reviewers have full permissions and are told not to edit.
 
 ## Verification
 

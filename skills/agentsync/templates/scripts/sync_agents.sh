@@ -40,7 +40,7 @@ if [[ -f "$AGENTS_DIR/AGENTS.md" ]]; then
         done
         if surface_enabled codex; then
             echo ""
-            echo 'Codex: check the available delegation interface. If named roles are unavailable, read .codex/agents/<role>.toml and provide its developer_instructions and scope to an authorized worker. A task name alone applies neither model nor sandbox. Respect runtime model restrictions and report unavailable isolation or model requirements. Never claim a named or read-only worker ran without verification.'
+            echo 'Codex: check the available delegation interface. If named roles are unavailable, read .codex/agents/<role>.toml and provide its developer_instructions and scope to an authorized worker. A task name alone does not apply the role or its model. Respect runtime model restrictions and report unavailable model requirements. Never claim a named worker ran without verification.'
         fi
         if [[ "${MODEL_PROFILE:-inherit}" == subscriptions ]]; then
             echo ""
